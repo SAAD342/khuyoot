@@ -130,7 +130,23 @@ label{font-weight:700;font-size:14px;color:var(--mut);display:block;margin-botto
 @keyframes flashpop{0%{transform:scale(.6);opacity:0}15%{transform:scale(1.05);opacity:1}80%{transform:scale(1);opacity:1}100%{transform:scale(.95);opacity:0}}
 @media(max-width:1100px){.stage{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.stage .boardwrap{grid-column:1/-1;order:-1}}
 @media(max-width:640px){.hero,.two{grid-template-columns:minmax(0,1fr)}.hero .cards{max-width:360px}.t .knot{display:none}.t{aspect-ratio:1.2;padding-bottom:6px}.t .w{padding:2px}.stage{grid-template-columns:minmax(0,1fr)}.status .clue{grid-template-columns:minmax(0,1fr) 70px}.status .clue button{grid-column:1/-1}.bar h1{font-size:26px}}
-@media(prefers-reduced-motion:reduce){.t,.t.drop,.t.drop .pic,.t.drop .art{transition:none;animation:none}}
+.doom{position:fixed;inset:0;z-index:30;display:grid;place-items:center;align-content:center;gap:18px;padding:16px;background:radial-gradient(circle at 50% 45%,rgba(120,0,0,.55),rgba(0,0,0,.94) 70%);animation:doomIn .35s ease-out both;overflow:hidden}
+.doom.out{animation:doomOut .7s ease-in forwards}
+.doom .bolt{position:absolute;inset:0;background:#fff;opacity:0;pointer-events:none;animation:bolt 1.4s .15s}
+.dcard{width:min(78vw,640px,calc((100vh - 190px)*1.55));aspect-ratio:1.55;border-radius:22px;overflow:hidden;box-shadow:0 0 0 4px #000,0 0 60px 10px rgba(200,20,20,.7);animation:slam .7s cubic-bezier(.2,1.6,.4,1) both,glow 1.2s .7s ease-in-out infinite alternate}
+.dcard img{width:100%;height:100%;object-fit:cover;transform:scale(1.04);display:block}
+.dtxt{text-align:center;color:#fff;animation:txtIn .5s .75s both}
+.dtxt b{display:block;font-family:"Reem Kufi",sans-serif;font-size:clamp(38px,7vw,76px);line-height:1.1;text-shadow:0 0 24px rgba(220,30,30,.9),0 4px 0 #000;letter-spacing:.02em}
+.dtxt span{display:block;font-size:clamp(17px,2.2vw,24px);font-weight:700;opacity:.9;margin-top:6px}
+.quake{animation:quake .9s cubic-bezier(.36,.07,.19,.97)}
+@keyframes doomIn{from{opacity:0}to{opacity:1}}
+@keyframes doomOut{to{opacity:0;transform:scale(1.08)}}
+@keyframes bolt{0%,100%{opacity:0}4%{opacity:.95}8%{opacity:0}14%{opacity:.7}18%{opacity:0}52%{opacity:0}55%{opacity:.5}58%{opacity:0}}
+@keyframes slam{0%{transform:scale(.15) rotate(-28deg);opacity:0;filter:blur(8px) brightness(3)}60%{transform:scale(1.12) rotate(3deg);opacity:1;filter:none}80%{transform:scale(.97) rotate(-1deg)}100%{transform:scale(1) rotate(0)}}
+@keyframes glow{from{box-shadow:0 0 0 4px #000,0 0 40px 6px rgba(200,20,20,.55)}to{box-shadow:0 0 0 4px #000,0 0 90px 22px rgba(230,30,30,.9)}}
+@keyframes txtIn{from{opacity:0;transform:translateY(20px) scale(.9)}to{opacity:1;transform:none}}
+@keyframes quake{10%,90%{transform:translate(-3px,1px)}20%,80%{transform:translate(6px,-3px)}30%,50%,70%{transform:translate(-10px,4px) rotate(-.6deg)}40%,60%{transform:translate(10px,-4px) rotate(.6deg)}}
+@media(prefers-reduced-motion:reduce){.t,.t.drop,.t.drop .pic,.t.drop .art{transition:none;animation:none}.dcard,.doom .bolt,.quake{animation:none}}
 </style>
 </head>
 <body>
@@ -285,8 +301,24 @@ function lobby(){
 
 let ovAt=0,lastPhase=null,prevTurn=null;
 function flash(t){const d=document.createElement("div");d.className="flash "+t;d.innerHTML=`<div>يلا، بدأ دورك!<small>اكتب كلمة الربط لفريقك</small></div>`;document.body.appendChild(d);setTimeout(()=>d.remove(),2200);try{navigator.vibrate&&navigator.vibrate([120,80,120])}catch(e){}}
+// حركة قوية لما أحد يكشف البطاقة السوداء: تعتيم، برق، البطاقة تنضرب في وسط الشاشة، والشاشة تهتز
+function boom(){try{const C=window.AudioContext||window.webkitAudioContext;if(!C)return;const ac=boom.ac||(boom.ac=new C());if(ac.state=="suspended")ac.resume();const t=ac.currentTime;
+  const o=ac.createOscillator(),g=ac.createGain();o.type="sine";o.frequency.setValueAtTime(120,t);o.frequency.exponentialRampToValueAtTime(32,t+1.2);g.gain.setValueAtTime(.9,t);g.gain.exponentialRampToValueAtTime(.001,t+1.6);o.connect(g).connect(ac.destination);o.start(t);o.stop(t+1.7);
+  const len=ac.sampleRate*.5,buf=ac.createBuffer(1,len,ac.sampleRate),d=buf.getChannelData(0);for(let i=0;i<len;i++)d[i]=(Math.random()*2-1)*(1-i/len)**3;const n=ac.createBufferSource(),ng=ac.createGain();n.buffer=buf;ng.gain.value=.5;n.connect(ng).connect(ac.destination);n.start(t)}catch(e){}}
+function blackFx(){
+  if(document.querySelector(".doom"))return;
+  const loser=S.win=="b"?"r":"b";
+  const d=document.createElement("div");d.className="doom";
+  d.innerHTML=`<div class="bolt"></div><div class="dcard"><img src="/cards/k1.webp" alt=""></div><div class="dtxt"><b>الفارس الأسود!</b><span>الفريق ${TN[loser]} كشف البطاقة السوداء</span></div>`;
+  document.body.appendChild(d);app.classList.add("quake");boom();
+  try{navigator.vibrate&&navigator.vibrate([300,100,300,100,600])}catch(e){}
+  setTimeout(()=>app.classList.remove("quake"),900);
+  setTimeout(()=>d.classList.add("out"),3200);setTimeout(()=>d.remove(),3900);
+}
 function game(){
-  if(S.phase=="over"&&lastPhase=="play"){ovAt=Date.now()+2700;setTimeout(()=>{if(S&&S.phase=="over")render()},2750)}
+  const blackNow=S.phase=="over"&&lastPhase=="play"&&seen&&seen.id==S.words.join("|")&&S.key.some((k,i)=>k=="k"&&S.rev[i]&&!seen.rev[i]);
+  if(S.phase=="over"&&lastPhase=="play"){const wait=blackNow?4100:2700;ovAt=Date.now()+wait;setTimeout(()=>{if(S&&S.phase=="over")render()},wait+50)}
+  if(blackNow)setTimeout(blackFx,350);
   if(S.phase!="over")ovAt=0;
   const m=me(),over=S.phase=="over",single=S.mode=="single",myTurn=m.team==S.turn&&!over;
   const isL=m.role=="leader",isCtrl=m.role=="ctrl";

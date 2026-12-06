@@ -32,6 +32,9 @@ label{font-weight:700;font-size:14px;color:var(--mut);display:block;margin-botto
 .card{background:var(--panel);border:1.5px solid var(--edge);border-radius:18px;padding:18px;box-shadow:0 2px 0 var(--edge)}
 .hero{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:28px;align-items:center;margin-block:10px 22px}
 .hero p{font-size:17px;max-width:46ch;margin:.6em 0 0}
+.hero .slogan{font-family:"Reem Kufi",sans-serif;font-size:clamp(22px,2.6vw,30px);margin-top:2px;background:linear-gradient(90deg,var(--blue),var(--red));-webkit-background-clip:text;background-clip:text;color:transparent;width:fit-content}
+.hero .hook{font-weight:800;font-size:19px}
+.hero .cta{font-weight:700}.hero .cta b{background:var(--trap);color:#fff;border-radius:6px;padding:0 6px;white-space:nowrap}
 .hero .cards{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;transform:rotate(-3deg)}
 .hero .cards div{position:relative;aspect-ratio:1.4;border-radius:12px;overflow:hidden;box-shadow:0 4px 0 rgba(0,0,0,.12)}
 .hero .cards div:nth-child(even){transform:translateY(14px)}
@@ -267,7 +270,7 @@ function render(){
 
 function home(){
   const code=hashCode();
-  app.innerHTML=`<div class="hero"><div><h1>خيوط</h1><p>لعبة ربط كلمات بين فريقين، كل واحد يلعب من جواله. القائد يشوف ألوان البطاقات ويعطي فريقه <b>كلمة واحدة ورقم</b>، والفريق يخمّن. وانتبه من الفارس الأسود.</p></div>
+  app.innerHTML=`<div class="hero"><div><h1>خيوط</h1><div class="slogan">كل كلمة تخفي خيطًا.</div><p class="hook">كلمة واحدة، احتمالات كثيرة، وخيط لا يراه الجميع!</p><p>خيوط هي لعبة جماعية تجمع بين الذكاء وسرعة البديهة والتفكير الإبداعي. تنافس مع أصدقائك في اكتشاف الروابط الخفية بين أكثر من ٥٠٠٠ كلمة، واختبر مدى انسجامك مع فريقك.</p><p class="cta">اربط الكلمات، فكّ التلميحات، واحذر <b>الفارس الأسود</b>!</p></div>
   <div class="cards" aria-hidden="true">${["r1","b3","n2","k1"].map(n=>`<div>${pic(n)}</div>`).join("")}</div></div>
   <div class="card" style="margin-bottom:16px"><label for="nm">اسمك</label><input id="nm" maxlength="20" placeholder="مثال: سعد" value="${esc(ls.get("kh_name")||"")}"></div>
   <div class="two">

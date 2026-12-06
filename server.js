@@ -1,0 +1,250 @@
+// خيوط: سيرفر اللعب المباشر. يشغّل صفحة اللعبة ويزامن الغرف عبر WebSocket.
+const http = require("http");
+const fs = require("fs");
+const path = require("path");
+const crypto = require("crypto");
+const { WebSocketServer } = require("ws");
+const LV = require("./words");
+
+const PORT = process.env.PORT || 3000;
+const MAX_OPS = 4;
+const rooms = new Map();
+
+// ---------- صفحات ثابتة ----------
+const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml", ".png": "image/png", ".ico": "image/x-icon" };
+const PUB = path.join(__dirname, "public");
+const server = http.createServer((req, res) => {
+  const url = decodeURIComponent((req.url || "/").split("?")[0]);
+  if (url === "/health") { res.writeHead(200); return res.end("ok"); }
+  const file = path.normalize(path.join(PUB, url === "/" ? "index.html" : url));
+  if (!file.startsWith(PUB)) { res.writeHead(403); return res.end(); }
+  fs.readFile(file, (err, data) => {
+    if (err) {
+      // أي مسار غير معروف يرجع للصفحة الرئيسية
+      return fs.readFile(path.join(PUB, "index.html"), (e2, d2) => {
+        if (e2) { res.writeHead(404); return res.end("not found"); }
+        res.writeHead(200, { "Content-Type": TYPES[".html"] }); res.end(d2);
+      });
+    }
+    res.writeHead(200, { "Content-Type": TYPES[path.extname(file)] || "application/octet-stream", "Cache-Control": "no-cache" });
+    res.end(data);
+  });
+});
+
+// ---------- منطق اللعبة ----------
+const shuffle = a => { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = crypto.randomInt(i + 1); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+const CODE_CHARS = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+const newCode = () => { let c; do { c = Array.from({ length: 4 }, () => CODE_CHARS[crypto.randomInt(CODE_CHARS.length)]).join(""); } while (rooms.has(c)); return c; };
+const clean = (s, n) => String(s ?? "").replace(/[\u0000-\u001f<>]/g, "").trim().slice(0, n);
+const other = t => (t === "b" ? "r" : "b");
+const TN = { b: "الأزرق", r: "الأحمر" };
+
+function makeRoom(lv) {
+  const code = newCode();
+  const room = { code, lv: String(lv || 2), players: new Map(), host: null, phase: "lobby", words: [], key: [], rev: [], first: "b", turn: "b", clue: null, left: 0, sel: null, log: [], win: null, why: "", hist: [], touched: Date.now() };
+  rooms.set(code, room);
+  return room;
+}
+
+function newBoard(room) {
+  const words = shuffle(LV[room.lv].w).slice(0, 25);
+  const first = crypto.randomInt(2) ? "b" : "r";
+  room.words = words;
+  room.key = shuffle([...Array(9).fill(first), ...Array(8).fill(other(first)), "k", ...Array(7).fill("n")]);
+  room.rev = Array(25).fill(false);
+  room.first = first; room.turn = first; room.clue = null; room.left = 0; room.sel = null;
+  room.log = [`بدأت جولة جديدة (${LV[room.lv].n}). يبدأ الفريق ${TN[first]}.`];
+  room.win = null; room.why = ""; room.hist = []; room.phase = "play";
+}
+
+const remaining = (room, t) => room.key.filter((k, i) => k === t && !room.rev[i]).length;
+const seats = (room, team, role) => [...room.players.values()].filter(p => p.team === team && p.role === role);
+
+function viewFor(room, me) {
+  const isLeader = me.role === "leader";
+  const over = room.phase === "over";
+  return {
+    t: "state",
+    code: room.code, lv: room.lv, phase: room.phase, host: room.host, me: me.id,
+    levels: Object.fromEntries(Object.entries(LV).map(([k, v]) => [k, { n: v.n, d: v.d }])),
+    players: [...room.players.values()].map(p => ({ id: p.id, name: p.name, team: p.team, role: p.role, online: p.sockets.size > 0 })),
+    words: room.words,
+    key: room.key.map((k, i) => (room.rev[i] || over || (isLeader && room.phase !== "lobby") ? k : null)),
+    rev: room.rev, first: room.first, turn: room.turn, clue: room.clue, left: room.left, sel: room.sel,
+    log: room.log.slice(-40), win: room.win, why: room.why, canUndo: room.hist.length > 0,
+    left_b: room.phase === "lobby" ? 0 : remaining(room, "b"), left_r: room.phase === "lobby" ? 0 : remaining(room, "r")
+  };
+}
+
+function broadcast(room) {
+  room.touched = Date.now();
+  for (const p of room.players.values()) {
+    const msg = JSON.stringify(viewFor(room, p));
+    for (const ws of p.sockets) if (ws.readyState === 1) ws.send(msg);
+  }
+}
+
+function snapshot(room) {
+  room.hist.push(JSON.stringify({ rev: room.rev, turn: room.turn, clue: room.clue, left: room.left, log: room.log, win: room.win, why: room.why, phase: room.phase }));
+  if (room.hist.length > 60) room.hist.shift();
+}
+
+function endTurn(room, note) {
+  if (note) room.log.push(note);
+  room.turn = other(room.turn); room.clue = null; room.left = 0; room.sel = null;
+}
+
+function reveal(room, i, by) {
+  if (room.rev[i] || room.phase !== "play") return;
+  snapshot(room);
+  room.rev = room.rev.slice(); room.rev[i] = true; room.sel = null;
+  const k = room.key[i], w = room.words[i], me = room.turn;
+  room.log.push(`${by.name} (${TN[me]}) كشف «${w}»: ${k === "n" ? "محايد" : k === "k" ? "البطاقة السوداء" : TN[k]}`);
+  if (k === "k") { room.win = other(me); room.why = `الفريق ${TN[me]} كشف البطاقة السوداء «${w}».`; room.phase = "over"; return; }
+  for (const t of ["b", "r"]) if (!remaining(room, t)) { room.win = t; room.why = `الفريق ${TN[t]} كشف كل بطاقاته.`; room.phase = "over"; return; }
+  if (k !== me) return endTurn(room, `انتهى دور الفريق ${TN[me]}.`);
+  room.left--;
+  if (room.left <= 0) endTurn(room, `خلصت تخمينات الفريق ${TN[me]}.`);
+}
+
+// ---------- الرسائل ----------
+function handle(ws, msg) {
+  const t = msg.t;
+  if (t === "create" || t === "join") {
+    const name = clean(msg.name, 20);
+    if (!name) return err(ws, "اكتب اسمك أولًا.");
+    let room;
+    if (t === "create") room = makeRoom(msg.lv);
+    else {
+      room = rooms.get(clean(msg.code, 6).toUpperCase());
+      if (!room) return err(ws, "ما لقينا غرفة بهذا الرمز.");
+    }
+    const pid = clean(msg.pid, 40) || crypto.randomUUID();
+    let p = room.players.get(pid);
+    if (!p) {
+      if (room.players.size >= 20) return err(ws, "الغرفة ممتلئة.");
+      p = { id: pid, name, team: null, role: null, sockets: new Set() };
+      room.players.set(pid, p);
+      room.log.push(`${name} دخل الغرفة.`);
+    } else p.name = name;
+    if (!room.host || !room.players.has(room.host)) room.host = pid;
+    leave(ws);
+    ws.room = room; ws.player = p; p.sockets.add(ws);
+    ws.send(JSON.stringify({ t: "joined", code: room.code, pid }));
+    return broadcast(room);
+  }
+
+  const room = ws.room, p = ws.player;
+  if (!room || !p) return err(ws, "لست داخل غرفة.");
+
+  if (t === "seat") {
+    const team = msg.team === "b" || msg.team === "r" ? msg.team : null;
+    const role = msg.role === "leader" || msg.role === "op" ? msg.role : null;
+    if (team && role) {
+      if (room.phase === "play" && p.team && p.role === "leader" && role !== "leader") return err(ws, "القائد ما يقدر يغيّر مكانه وسط الجولة.");
+      if (room.phase === "play" && role === "leader" && !(p.team === team && p.role === "leader")) return err(ws, "ما تقدر تصير قائد وسط الجولة.");
+      if (role === "leader" && seats(room, team, "leader").some(x => x.id !== p.id)) return err(ws, "هذا الفريق عنده قائد.");
+      if (role === "op" && seats(room, team, "op").filter(x => x.id !== p.id).length >= MAX_OPS) return err(ws, "الفريق مكتمل (4 لاعبين).");
+      p.team = team; p.role = role;
+    } else {
+      if (room.phase === "play" && p.role === "leader") return err(ws, "القائد ما يقدر يطلع وسط الجولة.");
+      p.team = null; p.role = null;
+    }
+    return broadcast(room);
+  }
+
+  if (t === "lv") {
+    if (!LV[msg.lv]) return;
+    if (room.phase === "play") return err(ws, "غيّر المستوى بعد ما تخلص الجولة.");
+    room.lv = String(msg.lv); return broadcast(room);
+  }
+
+  if (t === "start") {
+    if (room.phase === "play") return;
+    for (const tm of ["b", "r"]) {
+      if (!seats(room, tm, "leader").length) return err(ws, `الفريق ${TN[tm]} يحتاج قائد.`);
+      if (!seats(room, tm, "op").length) return err(ws, `الفريق ${TN[tm]} يحتاج لاعب واحد على الأقل.`);
+    }
+    newBoard(room); return broadcast(room);
+  }
+
+  if (t === "lobby") {
+    if (room.phase === "play" && room.host !== p.id) return err(ws, "صاحب الغرفة بس يقدر يوقف الجولة.");
+    room.phase = "lobby"; room.words = []; room.key = []; room.rev = []; room.hist = []; room.win = null; room.clue = null; room.sel = null;
+    return broadcast(room);
+  }
+
+  if (room.phase !== "play") {
+    if (t === "undo" && room.phase === "over" && room.hist.length) { /* يسمح بالتراجع عن الكشف الأخير */ }
+    else return;
+  }
+  const myTurn = p.team === room.turn;
+
+  if (t === "clue") {
+    if (!(myTurn && p.role === "leader")) return err(ws, "قائد الفريق اللي عليه الدور بس يعطي الكلمة.");
+    if (room.clue) return err(ws, "فيه كلمة معتمدة لهذا الدور.");
+    const w = clean(msg.w, 24), n = Math.max(0, Math.min(9, parseInt(msg.n, 10) || 0));
+    if (!w) return err(ws, "اكتب كلمة الربط.");
+    if (room.words.some((x, i) => !room.rev[i] && x === w)) return err(ws, "ما يصلح تعطي كلمة موجودة في اللوحة.");
+    room.clue = { w, n }; room.left = n === 0 ? 25 : n + 1;
+    room.log.push(`قائد ${TN[room.turn]} ${p.name}: «${w}» ${n}`);
+    return broadcast(room);
+  }
+
+  if (t === "pick") {
+    const i = parseInt(msg.i, 10);
+    if (!(i >= 0 && i < 25) || room.rev[i]) return;
+    if (!(myTurn && p.role === "op")) return err(ws, "مو دورك تخمّن.");
+    if (!room.clue) return err(ws, "انتظر قائدكم يعطي الكلمة.");
+    if (room.sel && room.sel.i === i) reveal(room, i, p);
+    else room.sel = { i, by: p.id };
+    return broadcast(room);
+  }
+
+  if (t === "end") {
+    if (!(myTurn && p.role === "op") || !room.clue) return;
+    snapshot(room);
+    endTurn(room, `${p.name} أنهى دور الفريق ${TN[room.turn]}.`);
+    return broadcast(room);
+  }
+
+  if (t === "undo") {
+    const h = room.hist.pop(); if (!h) return;
+    Object.assign(room, JSON.parse(h)); room.sel = null;
+    room.log.push(`${p.name} تراجع عن آخر خطوة.`);
+    return broadcast(room);
+  }
+}
+
+function err(ws, text) { if (ws.readyState === 1) ws.send(JSON.stringify({ t: "error", text })); }
+
+function leave(ws) {
+  const room = ws.room, p = ws.player;
+  if (!room || !p) return;
+  p.sockets.delete(ws);
+  ws.room = null; ws.player = null;
+  broadcast(room);
+}
+
+const wss = new WebSocketServer({ server, path: "/ws", maxPayload: 4096 });
+wss.on("connection", ws => {
+  ws.alive = true;
+  ws.on("pong", () => (ws.alive = true));
+  ws.on("message", data => {
+    let msg; try { msg = JSON.parse(data); } catch { return; }
+    if (msg && typeof msg === "object") { try { handle(ws, msg); } catch (e) { console.error(e); err(ws, "صار خطأ في السيرفر."); } }
+  });
+  ws.on("close", () => leave(ws));
+});
+
+// نبض للاتصالات وتنظيف الغرف المهجورة
+setInterval(() => {
+  for (const ws of wss.clients) { if (!ws.alive) { ws.terminate(); continue; } ws.alive = false; ws.ping(); }
+  const now = Date.now();
+  for (const [code, room] of rooms) {
+    const online = [...room.players.values()].some(p => p.sockets.size);
+    if (!online && now - room.touched > 2 * 60 * 60 * 1000) rooms.delete(code);
+  }
+}, 30000);
+
+server.listen(PORT, () => console.log(`خيوط شغّال على http://localhost:${PORT}`));

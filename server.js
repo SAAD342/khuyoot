@@ -224,6 +224,16 @@ function handle(ws, msg) {
     return broadcast(room);
   }
 
+  // تجديد الكلمات: للقائد بس، وقبل أول كلمة ربط (بعدها يصير غش لأن القائد يشوف الألوان)
+  if (t === "reroll") {
+    if (room.phase !== "play") return;
+    if (p.role !== "leader") return err(ws, "القائد بس يقدر يجدد الكلمات.");
+    if (room.clue || room.clues.length || room.rev.some(Boolean)) return err(ws, "ما يصلح تجدد بعد ما بدأ اللعب.");
+    newBoard(room);
+    room.log.push(`قائد ${TN[p.team]} ${p.name} جدّد الكلمات.`);
+    return broadcast(room);
+  }
+
   if (room.phase !== "play") return;
   const myTurn = p.team === room.turn;
   // في الوضع الأونلاين يخمّن لاعبين الفريق، وفي وضع الشاشة الواحدة شاشة العرض تخمّن للفريقين

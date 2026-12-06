@@ -320,6 +320,7 @@ function blackFx(){
   setTimeout(()=>d.classList.add("out"),3200);setTimeout(()=>d.remove(),3900);
 }
 function game(){
+  const wasPlay=lastPhase=="play";
   const blackNow=S.phase=="over"&&lastPhase=="play"&&seen&&seen.id==S.words.join("|")&&S.key.some((k,i)=>k=="k"&&S.rev[i]&&!seen.rev[i]);
   if(S.phase=="over"&&lastPhase=="play"){const wait=blackNow?4100:2700;ovAt=Date.now()+wait;setTimeout(()=>{if(S&&S.phase=="over")render()},wait+50)}
   if(blackNow)setTimeout(blackFx,350);
@@ -332,6 +333,7 @@ function game(){
   if(waitingMe&&!(prevTurn&&prevTurn.phase=="play"&&prevTurn.turn==S.turn&&!prevTurn.clue))setTimeout(()=>flash(S.turn),50);
   prevTurn={phase:S.phase,turn:S.turn,clue:!!S.clue};lastPhase=S.phase;
   const boardId=S.words.join("|");
+  if(seen&&seen.id!=boardId&&wasPlay&&S.phase=="play")setTimeout(()=>toast("انجددت الكلمات: لوحة جديدة."),50);
   const fresh=i=>seen&&seen.id==boardId&&S.rev[i]&&!seen.rev[i];
   const side=t=>{const ps=S.players.filter(p=>p.team==t&&(!single||p.role=="leader")).sort((a,b)=>(a.role=="leader"?-1:1));const cs=(S.clues||[]).filter(c=>c.team==t);
     return `<aside class="card team side ${t}"><div class="sidehead"><h2>الفريق ${TN[t]}</h2><span class="left">${t=="b"?S.left_b:S.left_r}<small>باقي</small></span></div>
@@ -346,7 +348,8 @@ function game(){
   const form=!over&&!S.clue&&myTurn&&isL?`<form class="clue" id="cf"><input id="cw" placeholder="اكتب كلمة الربط" maxlength="24" required autocomplete="off"><select id="cn" aria-label="العدد">${[1,2,3,4,5,6,7,8,9,0].map(n=>`<option value="${n}">${n}</option>`).join("")}</select><button class="${S.turn}">اعتمد</button></form>`:"";
   const unpinTip="عشان تشيل الدبوس اضغط على الدبوس نفسه فوق يمين البطاقة.";
   const role=isCtrl?(canPick?"اضغط بطاقة تحط عليها دبوس، واضغطها مرة ثانية تكشفها. "+unpinTip:"أنت شاشة العرض: ننتظر كلمة القائد."):!m.team?"أنت متفرج.":isL?(myTurn&&!S.clue?"دورك: اكتب كلمة تربط بطاقات فريقك.":"أنت القائد: تشوف ألوان كل البطاقات. لا تلمّح بغير الكلمة."):canPick?"الضغطة الأولى تحط دبوس، والثانية على نفس البطاقة تكشفها. "+unpinTip:"أنت لاعب في الفريق "+TN[m.team]+".";
-  const actions=`<div class="row acts"><span class="role">${role}</span>${canPick?`<button data-act="end" class="${S.turn}">إنهاء الدور</button>`:""}${S.host==S.me||over?`<button data-act="lobby">رجوع للغرفة</button>`:""}</div>`;
+  const canReroll=!over&&isL&&!S.clue&&!(S.clues||[]).length&&!S.rev.some(Boolean);
+  const actions=`<div class="row acts"><span class="role">${role}</span>${canReroll?`<button data-act="reroll" title="لوحة جديدة بكلمات ثانية">تجديد الكلمات</button>`:""}${canPick?`<button data-act="end" class="${S.turn}">إنهاء الدور</button>`:""}${S.host==S.me||over?`<button data-act="lobby">رجوع للغرفة</button>`:""}</div>`;
   const tiles=S.words.map((w,i)=>{const k=S.key[i],on=S.rev[i];const cls=on?"on "+k:k?"key "+k:"";const pn=(S.pins||[]).find(x=>x.i==i);const sel=!on&&pn;
     const pinSvg=sel?`<svg class="pin" viewBox="0 0 24 32" aria-hidden="true"><path d="M12 31 L8 18 h8Z" fill="#555"/><circle cx="12" cy="10" r="9" fill="var(--${S.turn=="b"?"blue":"red"})" stroke="#fff" stroke-width="2"/><circle cx="9" cy="7" r="2.5" fill="#fff" opacity=".6"/></svg>${single?"":`<span class="by">${esc(pname(pn.by))}</span>`}`:"";
     return `<div class="t ${cls} ${sel?"pinned "+S.turn:""} ${fresh(i)?"drop":""} ${canPick&&!on?"can":""}" ${canPick&&!on?`data-act="pick" data-i="${i}" role="button" tabindex="0"`:""}>${on?pic(S.art&&S.art[i],k):knot}${pinSvg}<span class="w">${esc(w)}</span></div>`}).join("");
@@ -377,6 +380,7 @@ app.addEventListener("click",async e=>{
     send({t:"pick",i})}
   else if(a=="mode")send({t:"mode",mode:el.dataset.m});
   else if(a=="end")send({t:"end"});
+  else if(a=="reroll"){if(confirm("تبي لوحة جديدة بكلمات ثانية؟"))send({t:"reroll"})}
   else if(a=="lobby")send({t:"lobby"});
   else if(a=="hideov"){window._hideov=true;render()}
   else if(a=="copy"){const u=location.origin+location.pathname+"#"+S.code;try{await navigator.clipboard.writeText(u);toast("انتسخ الرابط.")}catch(err){toast(u)}}

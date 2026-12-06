@@ -1,10 +1,10 @@
 // قوائم الكلمات، مقسّمة على ملفات في مجلد words/. أضف أو احذف بحرية.
 // القاعدة: كلمة وحدة معروفة، ونادرًا كلمتين (تنكتب بشرطة سفلية مثل قوس_قزح وتظهر بمسافة).
 // المستويات تراكمية: المتوسط = السهل + كلمات المتوسط، والصعب = الكل.
-const X1 = require("./words/extra"), X2 = require("./words/extra2"), X3 = require("./words/extra3"), X4 = require("./words/extra4"), X5 = require("./words/extra5"), X6 = require("./words/extra6"), X7 = require("./words/extra7"), X8 = require("./words/extra8"), X9 = require("./words/extra9");
-const EASY = [require("./words/easy"), X1.EASY, X2.EASY, X3.EASY, X4.EASY, X5.EASY, X6.EASY, X7.EASY, X8.EASY, X9.EASY];
-const MEDIUM = [require("./words/medium"), require("./words/medium2"), X1.MEDIUM, X2.MEDIUM, X3.MEDIUM, X4.MEDIUM, X5.MEDIUM, X6.MEDIUM, X7.MEDIUM, X8.MEDIUM, X9.MEDIUM];
-const HARD = [require("./words/hard"), X1.HARD, X2.HARD, X3.HARD, X4.HARD, X5.HARD, X6.HARD, X7.HARD, X8.HARD, X9.HARD];
+const X1 = require("./words/extra"), X2 = require("./words/extra2"), X3 = require("./words/extra3"), X4 = require("./words/extra4"), X5 = require("./words/extra5"), X6 = require("./words/extra6"), X7 = require("./words/extra7"), X8 = require("./words/extra8"), X9 = require("./words/extra9"), X10 = require("./words/extra10");
+const EASY = [require("./words/easy"), X1.EASY, X2.EASY, X3.EASY, X4.EASY, X5.EASY, X6.EASY, X7.EASY, X8.EASY, X9.EASY, X10.EASY];
+const MEDIUM = [require("./words/medium"), require("./words/medium2"), X1.MEDIUM, X2.MEDIUM, X3.MEDIUM, X4.MEDIUM, X5.MEDIUM, X6.MEDIUM, X7.MEDIUM, X8.MEDIUM, X9.MEDIUM, X10.MEDIUM];
+const HARD = [require("./words/hard"), X1.HARD, X2.HARD, X3.HARD, X4.HARD, X5.HARD, X6.HARD, X7.HARD, X8.HARD, X9.HARD, X10.HARD];
 
 // نفس الكلمة بهمزة أو بدونها تنحسب وحدة (أسد = اسد)
 const norm = w => w.replace(/[أإآ]/g, "ا").replace(/ة/g, "ه").replace(/ى/g, "ي");

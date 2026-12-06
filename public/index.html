@@ -255,7 +255,7 @@ function connect(){
 }
 let pending=null;
 // الكلمات اللي طلعت لك قبل، عشان السيرفر ما يكررها عليك
-const SEEN_KEY="kh_seen",SEEN_MAX=4000;
+const SEEN_KEY="kh_seen",SEEN_MAX=6000;
 const seenWords=()=>{try{return JSON.parse(ls.get(SEEN_KEY)||"[]")}catch(e){return[]}};
 function rememberBoard(words){const s=seenWords(),have=new Set(s);let add=false;for(const w of words)if(!have.has(w)){s.push(w);add=true}if(add)ls.set(SEEN_KEY,JSON.stringify(s.slice(-SEEN_MAX)))}
 const send=o=>{if(o.t=="join"||o.t=="create")o.seen=seenWords();if(ws&&ws.readyState==1)ws.send(JSON.stringify(o));else if(o.t=="join"||o.t=="create"){pending=o;toast("جاري الاتصال بالسيرفر…")}else toast("ما فيه اتصال بالسيرفر حاليًا.")};

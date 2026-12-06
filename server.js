@@ -48,7 +48,7 @@ function makeRoom(lv) {
   return room;
 }
 
-const SEEN_MAX = 4000;
+const SEEN_MAX = 6000;
 function newBoard(room) {
   // نختار كلمات ما شافها أحد في الغرفة: لا في جولات هذي الغرفة ولا في ألعاب اللاعبين القديمة
   const all = LV[room.lv].w, used = room.used || (room.used = new Set());

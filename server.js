@@ -39,11 +39,11 @@ const CODE_CHARS = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 const newCode = () => { let c; do { c = Array.from({ length: 4 }, () => CODE_CHARS[crypto.randomInt(CODE_CHARS.length)]).join(""); } while (rooms.has(c)); return c; };
 const clean = (s, n) => String(s ?? "").replace(/[\u0000-\u001f<>]/g, "").trim().slice(0, n);
 const other = t => (t === "b" ? "r" : "b");
-const TN = { b: "الأزرق", r: "الأحمر" };
+const TN = { b: "الأزرق", r: "البرتقالي" };
 
 function makeRoom(lv) {
   const code = newCode();
-  const room = { code, lv: String(lv || 2), players: new Map(), host: null, phase: "lobby", words: [], key: [], rev: [], first: "b", turn: "b", clue: null, left: 0, pins: [], clues: [], art: [], deadline: 0, timer: null, log: [], win: null, why: "", touched: Date.now() };
+  const room = { code, lv: String(lv || 2), players: new Map(), host: null, mode: "online", phase: "lobby", words: [], key: [], rev: [], first: "b", turn: "b", clue: null, left: 0, pins: [], clues: [], art: [], deadline: 0, timer: null, log: [], win: null, why: "", touched: Date.now() };
   rooms.set(code, room);
   return room;
 }
@@ -81,7 +81,7 @@ function viewFor(room, me) {
   const over = room.phase === "over";
   return {
     t: "state",
-    code: room.code, lv: room.lv, phase: room.phase, host: room.host, me: me.id,
+    code: room.code, lv: room.lv, mode: room.mode, phase: room.phase, host: room.host, me: me.id,
     levels: Object.fromEntries(Object.entries(LV).map(([k, v]) => [k, { n: v.n, d: v.d }])),
     players: [...room.players.values()].map(p => ({ id: p.id, name: p.name, team: p.team, role: p.role, online: p.sockets.size > 0 })),
     words: room.words,
@@ -154,9 +154,17 @@ function handle(ws, msg) {
   if (!room || !p) return err(ws, "لست داخل غرفة.");
 
   if (t === "seat") {
+    if (msg.role === "ctrl") {
+      if (room.mode !== "single") return err(ws, "شاشة العرض متاحة بس في وضع الشاشة الواحدة.");
+      if (p.role === "leader" && room.phase === "play") return err(ws, "القائد ما يقدر يغيّر مكانه وسط الجولة.");
+      if (seats(room, null, "ctrl").some(x => x.id !== p.id)) return err(ws, "فيه شاشة عرض موجودة.");
+      p.team = null; p.role = "ctrl";
+      return broadcast(room);
+    }
     const team = msg.team === "b" || msg.team === "r" ? msg.team : null;
     const role = msg.role === "leader" || msg.role === "op" ? msg.role : null;
     if (team && role) {
+      if (role === "op" && room.mode === "single") return err(ws, "في وضع الشاشة الواحدة ما فيه لاعبين، بس قائدين وشاشة عرض.");
       if (room.phase === "play" && p.team && p.role === "leader" && role !== "leader") return err(ws, "القائد ما يقدر يغيّر مكانه وسط الجولة.");
       if (room.phase === "play" && role === "leader" && !(p.team === team && p.role === "leader")) return err(ws, "ما تقدر تصير قائد وسط الجولة.");
       if (role === "leader" && seats(room, team, "leader").some(x => x.id !== p.id)) return err(ws, "هذا الفريق عنده قائد.");
@@ -165,6 +173,17 @@ function handle(ws, msg) {
     } else {
       if (room.phase === "play" && p.role === "leader") return err(ws, "القائد ما يقدر يطلع وسط الجولة.");
       p.team = null; p.role = null;
+    }
+    return broadcast(room);
+  }
+
+  if (t === "mode") {
+    const mode = msg.mode === "single" ? "single" : "online";
+    if (room.phase === "play") return err(ws, "غيّر الوضع بعد ما تخلص الجولة.");
+    room.mode = mode;
+    for (const x of room.players.values()) {
+      if (mode === "single" && x.role === "op") { x.team = null; x.role = null; }
+      if (mode === "online" && x.role === "ctrl") { x.team = null; x.role = null; }
     }
     return broadcast(room);
   }
@@ -179,8 +198,9 @@ function handle(ws, msg) {
     if (room.phase === "play") return;
     for (const tm of ["b", "r"]) {
       if (!seats(room, tm, "leader").length) return err(ws, `الفريق ${TN[tm]} يحتاج قائد.`);
-      if (!seats(room, tm, "op").length) return err(ws, `الفريق ${TN[tm]} يحتاج لاعب واحد على الأقل.`);
+      if (room.mode === "online" && !seats(room, tm, "op").length) return err(ws, `الفريق ${TN[tm]} يحتاج لاعب واحد على الأقل.`);
     }
+    if (room.mode === "single" && !seats(room, null, "ctrl").length) return err(ws, "لازم أحد يفتح شاشة العرض (التلفاز).");
     newBoard(room); return broadcast(room);
   }
 
@@ -192,6 +212,8 @@ function handle(ws, msg) {
 
   if (room.phase !== "play") return;
   const myTurn = p.team === room.turn;
+  // في الوضع الأونلاين يخمّن لاعبين الفريق، وفي وضع الشاشة الواحدة شاشة العرض تخمّن للفريقين
+  const canGuess = room.mode === "single" ? p.role === "ctrl" : myTurn && p.role === "op";
 
   if (t === "clue") {
     if (!(myTurn && p.role === "leader")) return err(ws, "قائد الفريق اللي عليه الدور بس يعطي الكلمة.");
@@ -209,7 +231,7 @@ function handle(ws, msg) {
   if (t === "pick") {
     const i = parseInt(msg.i, 10);
     if (!(i >= 0 && i < 25) || room.rev[i]) return;
-    if (!(myTurn && p.role === "op")) return err(ws, "مو دورك تخمّن.");
+    if (!canGuess) return err(ws, "مو دورك تخمّن.");
     if (!room.clue) return err(ws, "انتظر قائدكم يعطي الكلمة.");
     // أول ضغطة تحط دبوس، والضغطة الثانية على بطاقة فيها دبوس تكشفها
     if (room.pins.some(x => x.i === i)) reveal(room, i, p);
@@ -218,11 +240,17 @@ function handle(ws, msg) {
   }
 
   if (t === "end") {
-    if (!(myTurn && p.role === "op") || !room.clue) return;
+    if (!canGuess || !room.clue) return;
     endTurn(room, `${p.name} أنهى دور الفريق ${TN[room.turn]}.`);
     return broadcast(room);
   }
 
+  if (t === "unpin") {
+    const i = parseInt(msg.i, 10);
+    if (!canGuess) return;
+    room.pins = room.pins.filter(x => x.i !== i);
+    return broadcast(room);
+  }
 }
 
 function err(ws, text) { if (ws.readyState === 1) ws.send(JSON.stringify({ t: "error", text })); }

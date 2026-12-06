@@ -31,8 +31,8 @@ label{font-weight:700;font-size:14px;color:var(--mut);display:block;margin-botto
 .card{background:var(--panel);border:1.5px solid var(--edge);border-radius:18px;padding:18px;box-shadow:0 2px 0 var(--edge)}
 .hero{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:28px;align-items:center;margin-block:10px 22px}
 .hero p{font-size:17px;max-width:46ch;margin:.6em 0 0}
-.hero .cards{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;transform:rotate(-3deg)}
-.hero .cards div{position:relative;aspect-ratio:.75;border-radius:12px;overflow:hidden;box-shadow:0 4px 0 rgba(0,0,0,.12)}
+.hero .cards{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;transform:rotate(-3deg)}
+.hero .cards div{position:relative;aspect-ratio:1.4;border-radius:12px;overflow:hidden;box-shadow:0 4px 0 rgba(0,0,0,.12)}
 .hero .cards div:nth-child(even){transform:translateY(14px)}
 .two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
 .lv{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
@@ -66,8 +66,21 @@ label{font-weight:700;font-size:14px;color:var(--mut);display:block;margin-botto
 .t.key.k{border:3px solid var(--trap);background:#2b2b31;color:#fff}.t.key.k .w{background:#111}
 .t.key.b .w{background:#e6eefc}.t.key.r .w{background:#fde8e6}
 .over .t.on{filter:saturate(.6)}
-.t.flip{animation:flip .8s cubic-bezier(.2,.8,.25,1.15);z-index:2}
-@keyframes flip{0%{transform:perspective(700px) rotateY(180deg) scale(.8)}55%{transform:perspective(700px) rotateY(-14deg) scale(1.08)}100%{transform:perspective(700px) rotateY(0) scale(1)}}
+.pic{object-fit:cover;transform:scale(1.05)}
+.t.on{padding-bottom:4px}
+.t.on .w{font-size:.72em;width:auto;max-width:92%;padding:0 6px;margin-bottom:0}
+.t.drop{z-index:3;overflow:visible}
+.t.drop .pic,.t.drop .art{animation:drop .65s cubic-bezier(.3,1.35,.5,1) both;border-radius:inherit;box-shadow:0 18px 30px rgba(0,0,0,.35)}
+.t.drop .w{animation:fadein .3s .5s both}
+.t.drop{animation:thud .35s .45s}
+@keyframes drop{0%{transform:translateY(-70%) rotate(-12deg) scale(1.35);opacity:0}45%{opacity:1}100%{transform:translateY(0) rotate(0) scale(1.05);opacity:1;box-shadow:0 2px 4px rgba(0,0,0,.2)}}
+@keyframes thud{0%,100%{transform:none}40%{transform:translateY(2px) scale(.985)}}
+@keyframes fadein{from{opacity:0}to{opacity:1}}
+.clock{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:6px;font-size:15px;font-weight:700}
+.clock b{font-family:"Reem Kufi",sans-serif;font-size:26px;direction:ltr;font-variant-numeric:tabular-nums}
+.clock.low b{color:#ffe14d;animation:blink 1s infinite}
+.tbar{height:6px;border-radius:9px;background:rgba(255,255,255,.3);margin-top:6px;overflow:hidden}.tbar i{display:block;height:100%;background:#fff;border-radius:9px;transition:width .25s linear}
+@keyframes blink{50%{opacity:.45}}
 /* تحت اللوحة */
 .below{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.25fr) minmax(0,1fr);gap:14px;margin-top:18px;align-items:start}
 .turn{border-radius:14px;padding:12px 14px;color:#fff;font-weight:800;font-size:19px}.turn.b{background:var(--blue)}.turn.r{background:var(--red)}
@@ -88,7 +101,7 @@ label{font-weight:700;font-size:14px;color:var(--mut);display:block;margin-botto
 #net{position:fixed;top:0;left:0;right:0;background:var(--red);color:#fff;text-align:center;font-weight:700;padding:6px;z-index:9}
 @media(max-width:820px){.below{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.below .mid{grid-column:1/-1;order:-1}}
 @media(max-width:640px){.hero,.two{grid-template-columns:minmax(0,1fr)}.hero .cards{max-width:360px}.t .knot{display:none}.t{aspect-ratio:1.2;padding-bottom:6px}.t .w{padding:2px}.below{grid-template-columns:minmax(0,1fr)}.bar h1{font-size:26px}}
-@media(prefers-reduced-motion:reduce){.t,.t.flip{transition:none;animation:none}}
+@media(prefers-reduced-motion:reduce){.t,.t.drop,.t.drop .pic,.t.drop .art{transition:none;animation:none}}
 </style>
 </head>
 <body>
@@ -173,16 +186,27 @@ k:SV(`<rect width="150" height="100" fill="url(#gK)"/>
 `<linearGradient id="gK" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1c2240"/><stop offset="1" stop-color="#4a3b5c"/></linearGradient>`)
 };
 
+const PICS=[..."rbn"].flatMap(p=>[1,2,3,4,5,6,7,8,9].map(i=>p+i)).concat("k1");
+let preloaded=false;const preload=()=>{if(preloaded)return;preloaded=true;PICS.forEach(n=>{const im=new Image();im.src="/cards/"+n+".webp"})};
+const pic=(name,k)=>name?`<img class="art pic" src="/cards/${name}.webp" alt="" draggable="false">`:ART[k];
+let clockOff=0,clockTimer=0;
+function tickClock(){const el=document.getElementById("clk");if(!el||!S||!S.deadline){return}
+  const left=Math.max(0,S.deadline-(Date.now()+clockOff));const total=(!S.clue&&!(S.clues||[]).length)?S.firstMs:S.turnMs;
+  const m=Math.floor(left/60000),sec=Math.floor(left/1000)%60;el.querySelector("b").textContent=m+":"+String(sec).padStart(2,"0");
+  el.classList.toggle("low",left<20000);const bar=document.getElementById("tbar");if(bar)bar.style.width=Math.min(100,left/total*100)+"%"}
+setInterval(tickClock,250);
+
 function connect(){
   ws=new WebSocket((location.protocol=="https:"?"wss://":"ws://")+location.host+"/ws");
-  ws.onopen=()=>{net.hidden=true;if(wantRoom)send({t:"join",code:wantRoom,name:ls.get("kh_name")||"",pid})};
+  ws.onopen=()=>{net.hidden=true;if(pending){const p=pending;pending=null;return send(p)}if(wantRoom)send({t:"join",code:wantRoom,name:ls.get("kh_name")||"",pid})};
   ws.onmessage=e=>{const m=JSON.parse(e.data);
     if(m.t=="joined"){wantRoom=m.code;ls.set("kh_room",m.code);if(location.hash!="#"+m.code)history.replaceState(null,"","#"+m.code)}
-    else if(m.t=="state"){S=m;render()}
+    else if(m.t=="state"){S=m;clockOff=m.now-Date.now();if(m.phase!="lobby")preload();render();tickClock()}
     else if(m.t=="error"){toast(m.text);if(!S){wantRoom=null;render()}}};
   ws.onclose=()=>{if(wantRoom)net.hidden=false;setTimeout(connect,1500)};
 }
-const send=o=>{if(ws&&ws.readyState==1)ws.send(JSON.stringify(o));else toast("ما فيه اتصال بالسيرفر حاليًا.")};
+let pending=null;
+const send=o=>{if(ws&&ws.readyState==1)ws.send(JSON.stringify(o));else if(o.t=="join"||o.t=="create"){pending=o;toast("جاري الاتصال بالسيرفر…")}else toast("ما فيه اتصال بالسيرفر حاليًا.")};
 const me=()=>S&&S.players.find(p=>p.id==S.me);
 const pname=id=>{const p=S.players.find(x=>x.id==id);return p?p.name:""};
 
@@ -195,7 +219,7 @@ function render(){
 function home(){
   const code=hashCode();
   app.innerHTML=`<div class="hero"><div><h1>خيوط</h1><p>لعبة ربط كلمات بين فريقين، كل واحد يلعب من جواله. القائد يشوف ألوان البطاقات ويعطي فريقه <b>كلمة واحدة ورقم</b>، والفريق يخمّن. وانتبه من الفارس الأسود.</p></div>
-  <div class="cards" aria-hidden="true">${["r","b","n","k"].map(k=>`<div>${ART[k]}</div>`).join("")}</div></div>
+  <div class="cards" aria-hidden="true">${["r1","b3","n2","k1"].map(n=>`<div>${pic(n)}</div>`).join("")}</div></div>
   <div class="card" style="margin-bottom:16px"><label for="nm">اسمك</label><input id="nm" maxlength="20" placeholder="مثال: سعد" value="${esc(ls.get("kh_name")||"")}"></div>
   <div class="two">
   <div class="card"><h2>ادخل غرفة</h2><p class="small muted">اكتب الرمز اللي أرسله لك صاحب الغرفة.</p><input id="jc" maxlength="4" placeholder="ABCD" value="${esc(code)}" style="font-size:24px;letter-spacing:.2em;text-align:center;direction:ltr;text-transform:uppercase"><button class="pri" data-act="join" style="width:100%;margin-top:10px">دخول</button></div>
@@ -236,7 +260,7 @@ function game(){
   const boardId=S.words.join("|");
   const fresh=i=>seen&&seen.id==boardId&&S.rev[i]&&!seen.rev[i];
   const roster=t=>{const ps=S.players.filter(p=>p.team==t).sort((a,b)=>(a.role=="leader"?-1:1));return `<div class="card team ${t}"><h2>الفريق ${TN[t]}</h2>${ps.map(p=>`<div class="slot ${p.online?"":"off"}"><span><span class="tag">${p.role=="leader"?"القائد":"لاعب"}</span><span class="nm ${p.id==S.me?"you":""}">${esc(p.name)}</span></span></div>`).join("")}${!m.team&&!over&&S.players.filter(p=>p.team==t&&p.role=="op").length<4?`<div class="slot empty"><span class="nm">مكان فاضي</span>${seatBtn(t,"op","انضم")}</div>`:""}${hints(t)}</div>`};
-  let mid=`<div class="turn ${S.turn}">${over?"انتهت الجولة":"دور الفريق "+TN[S.turn]}</div>`;
+  let mid=`<div class="turn ${S.turn}">${over?"انتهت الجولة":"دور الفريق "+TN[S.turn]}${!over&&S.deadline?`<div class="clock" id="clk"><span>${S.clue?"وقت التخمين":"وقت القائد"}</span><b>-:--</b></div><div class="tbar"><i id="tbar"></i></div>`:""}</div>`;
   if(!over){
     if(S.clue)mid+=`<div class="cluebig">${esc(S.clue.w)} <span class="muted">${S.clue.n}</span></div><p class="small muted" style="margin:4px 0 0">${S.clue.n==0?"تخمين مفتوح":"باقي "+S.left+" "+(S.left==1?"تخمين":"تخمينات")}</p>`;
     else if(myTurn&&isL)mid+=`<form class="clue" id="cf"><input id="cw" placeholder="كلمة الربط" maxlength="24" required autocomplete="off"><select id="cn" aria-label="العدد">${[1,2,3,4,5,6,7,8,9,0].map(n=>`<option value="${n}">${n}</option>`).join("")}</select><button class="${S.turn}" style="grid-column:1/-1">اعتمد الكلمة</button></form>`;
@@ -248,7 +272,7 @@ function game(){
   app.innerHTML=`<div class="bar"><div class="row"><h1>خيوط</h1><span class="code">${esc(S.code)}</span><span class="small muted">${esc(S.levels[S.lv].n)}</span></div>
   <div class="score"><div class="b">${S.left_b}<small>باقي للأزرق</small></div><div class="r">${S.left_r}<small>باقي للأحمر</small></div></div></div>
   <div class="board ${over?"over":""}">${S.words.map((w,i)=>{const k=S.key[i],on=S.rev[i];const cls=on?"on "+k:k?"key "+k:"";const sel=S.sel&&S.sel.i==i;
-    return `<div class="t ${cls} ${sel?"sel":""} ${fresh(i)?"flip":""} ${canPick&&!on?"can":""}" ${canPick&&!on?`data-act="pick" data-i="${i}" role="button" tabindex="0"`:""}>${on?ART[k]:knot}${sel?`<span class="by">${esc(pname(S.sel.by))}</span>`:""}<span class="w">${esc(w)}</span></div>`}).join("")}</div>
+    return `<div class="t ${cls} ${sel?"sel":""} ${fresh(i)?"drop":""} ${canPick&&!on?"can":""}" ${canPick&&!on?`data-act="pick" data-i="${i}" role="button" tabindex="0"`:""}>${on?pic(S.art&&S.art[i],k):knot}${sel?`<span class="by">${esc(pname(S.sel.by))}</span>`:""}<span class="w">${esc(w)}</span></div>`}).join("")}</div>
   <div class="below">${roster("b")}<div class="card mid">${mid}</div>${roster("r")}</div>
   ${over&&!window._hideov?`<div class="ov"><div class="card"><h2 style="color:var(--${S.win=="b"?"blue":"red"})">فاز الفريق ${TN[S.win]}</h2><p>${esc(S.why)}</p><div class="row" style="justify-content:center"><button class="pri" data-act="start">جولة جديدة</button><button data-act="hideov">شوف اللوحة</button></div></div></div>`:""}`;
   seen={id:boardId,rev:S.rev.slice()};

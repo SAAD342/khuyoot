@@ -8,10 +8,12 @@ const LV = require("./words");
 
 const PORT = process.env.PORT || 3000;
 const MAX_OPS = 4;
+const FIRST_CLUE_MS = +process.env.FIRST_MS || 3 * 60 * 1000; // وقت أول قائد في الجولة
+const TURN_MS = +process.env.TURN_MS || 2 * 60 * 1000;       // وقت كل قائد بعده، ووقت تخمين الفريق
 const rooms = new Map();
 
 // ---------- صفحات ثابتة ----------
-const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml", ".png": "image/png", ".ico": "image/x-icon" };
+const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml", ".png": "image/png", ".ico": "image/x-icon", ".webp": "image/webp" };
 const PUB = path.join(__dirname, "public");
 const server = http.createServer((req, res) => {
   const url = decodeURIComponent((req.url || "/").split("?")[0]);
@@ -41,7 +43,7 @@ const TN = { b: "الأزرق", r: "الأحمر" };
 
 function makeRoom(lv) {
   const code = newCode();
-  const room = { code, lv: String(lv || 2), players: new Map(), host: null, phase: "lobby", words: [], key: [], rev: [], first: "b", turn: "b", clue: null, left: 0, sel: null, clues: [], log: [], win: null, why: "", hist: [], touched: Date.now() };
+  const room = { code, lv: String(lv || 2), players: new Map(), host: null, phase: "lobby", words: [], key: [], rev: [], first: "b", turn: "b", clue: null, left: 0, sel: null, clues: [], art: [], deadline: 0, timer: null, log: [], win: null, why: "", hist: [], touched: Date.now() };
   rooms.set(code, room);
   return room;
 }
@@ -52,9 +54,23 @@ function newBoard(room) {
   room.words = words;
   room.key = shuffle([...Array(9).fill(first), ...Array(8).fill(other(first)), "k", ...Array(7).fill("n")]);
   room.rev = Array(25).fill(false);
+  const pics = { r: shuffle([1,2,3,4,5,6,7,8,9]), b: shuffle([1,2,3,4,5,6,7,8,9]), n: shuffle([1,2,3,4,5,6,7,8,9]) };
+  room.art = room.key.map(k => (k === "k" ? "k1" : k + pics[k].pop()));
   room.first = first; room.turn = first; room.clue = null; room.left = 0; room.sel = null;
   room.log = [`بدأت جولة جديدة (${LV[room.lv].n}). يبدأ الفريق ${TN[first]}.`];
   room.win = null; room.why = ""; room.hist = []; room.clues = []; room.phase = "play";
+  setTimer(room, FIRST_CLUE_MS);
+}
+
+function setTimer(room, ms) {
+  clearTimeout(room.timer);
+  if (!ms) { room.deadline = 0; room.timer = null; return; }
+  room.deadline = Date.now() + ms;
+  room.timer = setTimeout(() => {
+    if (room.phase !== "play") return;
+    endTurn(room, room.clue ? `خلص وقت الفريق ${TN[room.turn]}.` : `خلص وقت قائد ${TN[room.turn]} قبل ما يعطي كلمة.`);
+    broadcast(room);
+  }, ms);
 }
 
 const remaining = (room, t) => room.key.filter((k, i) => k === t && !room.rev[i]).length;
@@ -70,6 +86,8 @@ function viewFor(room, me) {
     players: [...room.players.values()].map(p => ({ id: p.id, name: p.name, team: p.team, role: p.role, online: p.sockets.size > 0 })),
     words: room.words,
     key: room.key.map((k, i) => (room.rev[i] || over || (isLeader && room.phase !== "lobby") ? k : null)),
+    art: room.art.map((a, i) => (room.rev[i] ? a : null)),
+    deadline: room.deadline, now: Date.now(), firstMs: FIRST_CLUE_MS, turnMs: TURN_MS,
     rev: room.rev, first: room.first, turn: room.turn, clue: room.clue, left: room.left, sel: room.sel,
     clues: room.clues, log: room.log.slice(-40), win: room.win, why: room.why, canUndo: room.hist.length > 0,
     left_b: room.phase === "lobby" ? 0 : remaining(room, "b"), left_r: room.phase === "lobby" ? 0 : remaining(room, "r")
@@ -92,6 +110,7 @@ function snapshot(room) {
 function endTurn(room, note) {
   if (note) room.log.push(note);
   room.turn = other(room.turn); room.clue = null; room.left = 0; room.sel = null;
+  setTimer(room, TURN_MS);
 }
 
 function reveal(room, i, by) {
@@ -102,8 +121,8 @@ function reveal(room, i, by) {
   const cur = room.clues[room.clues.length - 1];
   if (cur && cur.team === me) cur.g.push({ w, k });
   room.log.push(`${by.name} (${TN[me]}) كشف «${w}»: ${k === "n" ? "محايد" : k === "k" ? "البطاقة السوداء" : TN[k]}`);
-  if (k === "k") { room.win = other(me); room.why = `الفريق ${TN[me]} كشف البطاقة السوداء «${w}».`; room.phase = "over"; return; }
-  for (const t of ["b", "r"]) if (!remaining(room, t)) { room.win = t; room.why = `الفريق ${TN[t]} كشف كل بطاقاته.`; room.phase = "over"; return; }
+  if (k === "k") { room.win = other(me); room.why = `الفريق ${TN[me]} كشف البطاقة السوداء «${w}».`; room.phase = "over"; setTimer(room, 0); return; }
+  for (const t of ["b", "r"]) if (!remaining(room, t)) { room.win = t; room.why = `الفريق ${TN[t]} كشف كل بطاقاته.`; room.phase = "over"; setTimer(room, 0); return; }
   if (k !== me) return endTurn(room, `انتهى دور الفريق ${TN[me]}.`);
   room.left--;
   if (room.left <= 0) endTurn(room, `خلصت تخمينات الفريق ${TN[me]}.`);
@@ -172,7 +191,7 @@ function handle(ws, msg) {
 
   if (t === "lobby") {
     if (room.phase === "play" && room.host !== p.id) return err(ws, "صاحب الغرفة بس يقدر يوقف الجولة.");
-    room.phase = "lobby"; room.words = []; room.key = []; room.rev = []; room.hist = []; room.win = null; room.clue = null; room.sel = null; room.clues = [];
+    setTimer(room, 0); room.phase = "lobby"; room.words = []; room.key = []; room.rev = []; room.hist = []; room.win = null; room.clue = null; room.sel = null; room.clues = [];
     return broadcast(room);
   }
 
@@ -190,6 +209,7 @@ function handle(ws, msg) {
     if (room.words.some((x, i) => !room.rev[i] && x === w)) return err(ws, "ما يصلح تعطي كلمة موجودة في اللوحة.");
     room.clues.push({ team: room.turn, w, n, g: [] });
     room.clue = { w, n }; room.left = n === 0 ? 25 : n + 1;
+    setTimer(room, TURN_MS);
     room.log.push(`قائد ${TN[room.turn]} ${p.name}: «${w}» ${n}`);
     return broadcast(room);
   }
@@ -214,6 +234,7 @@ function handle(ws, msg) {
   if (t === "undo") {
     const h = room.hist.pop(); if (!h) return;
     Object.assign(room, JSON.parse(h)); room.sel = null;
+    setTimer(room, room.phase === "play" ? TURN_MS : 0);
     room.log.push(`${p.name} تراجع عن آخر خطوة.`);
     return broadcast(room);
   }
@@ -246,7 +267,7 @@ setInterval(() => {
   const now = Date.now();
   for (const [code, room] of rooms) {
     const online = [...room.players.values()].some(p => p.sockets.size);
-    if (!online && now - room.touched > 2 * 60 * 60 * 1000) rooms.delete(code);
+    if (!online && now - room.touched > 2 * 60 * 60 * 1000) { clearTimeout(room.timer); rooms.delete(code); }
   }
 }, 30000);
 

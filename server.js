@@ -39,7 +39,7 @@ const CODE_CHARS = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 const newCode = () => { let c; do { c = Array.from({ length: 4 }, () => CODE_CHARS[crypto.randomInt(CODE_CHARS.length)]).join(""); } while (rooms.has(c)); return c; };
 const clean = (s, n) => String(s ?? "").replace(/[\u0000-\u001f<>]/g, "").trim().slice(0, n);
 const other = t => (t === "b" ? "r" : "b");
-const TN = { b: "الأزرق", r: "البرتقالي" };
+const TN = { b: "الأزرق", r: "الأحمر" };
 
 function makeRoom(lv) {
   const code = newCode();

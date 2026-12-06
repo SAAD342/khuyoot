@@ -10,7 +10,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Reem+Kufi:wght@600;700&family=Tajawal:wght@400;500;700;800&display=swap" rel="stylesheet">
 <style>
 /* ثيم فاتح ثابت: أرضية بيضاء دافئة، أزرق وأحمر للفريقين، رصاصي للمحايد، أسود للقاتلة */
-:root{color-scheme:light;--bg:#f7f5f0;--ink:#1b2430;--mut:#6b7380;--tile:#ffffff;--edge:#e2ddd2;--panel:#ffffff;--blue:#1f5fd1;--red:#e8601c;--grey:#9aa1a9;--trap:#16161b}
+:root{color-scheme:light;--bg:#f7f5f0;--ink:#1b2430;--mut:#6b7380;--tile:#ffffff;--edge:#e2ddd2;--panel:#ffffff;--blue:#1f5fd1;--red:#c8261e;--grey:#9aa1a9;--trap:#16161b}
 *{box-sizing:border-box;min-width:0}
 html,body{margin:0}
 body{background:var(--bg);color:var(--ink);font:16px/1.55 Tajawal,"Segoe UI",Tahoma,sans-serif;overflow-x:clip;min-height:100vh}
@@ -139,7 +139,7 @@ label{font-weight:700;font-size:14px;color:var(--mut);display:block;margin-botto
 <div id="toast" hidden></div>
 <script>
 {
-const TN={b:"الأزرق",r:"البرتقالي"};
+const TN={b:"الأزرق",r:"الأحمر"};
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const ls={get:k=>{try{return localStorage.getItem(k)}catch(e){return null}},set:(k,v)=>{try{localStorage.setItem(k,v)}catch(e){}}};
 const app=document.getElementById("app"),net=document.getElementById("net"),toastEl=document.getElementById("toast");
@@ -315,7 +315,7 @@ function game(){
     const pinSvg=sel?`<svg class="pin" viewBox="0 0 24 32" aria-hidden="true"><path d="M12 31 L8 18 h8Z" fill="#555"/><circle cx="12" cy="10" r="9" fill="var(--${S.turn=="b"?"blue":"red"})" stroke="#fff" stroke-width="2"/><circle cx="9" cy="7" r="2.5" fill="#fff" opacity=".6"/></svg>${single?"":`<span class="by">${esc(pname(pn.by))}</span>`}`:"";
     return `<div class="t ${cls} ${sel?"pinned "+S.turn:""} ${fresh(i)?"drop":""} ${canPick&&!on?"can":""}" ${canPick&&!on?`data-act="pick" data-i="${i}" role="button" tabindex="0"`:""}>${on?pic(S.art&&S.art[i],k):knot}${pinSvg}<span class="w">${esc(w)}</span></div>`}).join("");
   app.innerHTML=`<div class="wide"><div class="bar"><div class="row"><h1>خيوط</h1><span class="code">${esc(S.code)}</span><span class="small muted">${esc(S.levels[S.lv].n)}${single?" · شاشة واحدة":""}</span></div>
-  <div class="score"><div class="b">${S.left_b}<small>باقي للأزرق</small></div><div class="r">${S.left_r}<small>باقي للبرتقالي</small></div></div></div>
+  <div class="score"><div class="b">${S.left_b}<small>باقي للأزرق</small></div><div class="r">${S.left_r}<small>باقي للأحمر</small></div></div></div>
   <div class="status">${status}${form}${actions}</div>
   <div class="stage">${side("b")}<div class="boardwrap"><div class="board ${over?"over":""}">${tiles}</div></div>${side("r")}</div></div>
   ${over&&!window._hideov&&Date.now()>=ovAt?`<div class="ov"><div class="card"><h2 style="color:var(--${S.win=="b"?"blue":"red"})">فاز الفريق ${TN[S.win]}</h2><p>${esc(S.why)}</p><div class="row" style="justify-content:center"><button class="pri" data-act="start">جولة جديدة</button><button data-act="hideov">شوف اللوحة</button></div></div></div>`:""}`;

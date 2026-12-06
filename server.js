@@ -43,7 +43,7 @@ const TN = { b: "الأزرق", r: "الأحمر" };
 
 function makeRoom(lv) {
   const code = newCode();
-  const room = { code, lv: String(lv || 2), players: new Map(), host: null, phase: "lobby", words: [], key: [], rev: [], first: "b", turn: "b", clue: null, left: 0, sel: null, clues: [], art: [], deadline: 0, timer: null, log: [], win: null, why: "", hist: [], touched: Date.now() };
+  const room = { code, lv: String(lv || 2), players: new Map(), host: null, phase: "lobby", words: [], key: [], rev: [], first: "b", turn: "b", clue: null, left: 0, pins: [], clues: [], art: [], deadline: 0, timer: null, log: [], win: null, why: "", touched: Date.now() };
   rooms.set(code, room);
   return room;
 }
@@ -56,9 +56,9 @@ function newBoard(room) {
   room.rev = Array(25).fill(false);
   const pics = { r: shuffle([1,2,3,4,5,6,7,8,9]), b: shuffle([1,2,3,4,5,6,7,8,9]), n: shuffle([1,2,3,4,5,6,7,8,9]) };
   room.art = room.key.map(k => (k === "k" ? "k1" : k + pics[k].pop()));
-  room.first = first; room.turn = first; room.clue = null; room.left = 0; room.sel = null;
+  room.first = first; room.turn = first; room.clue = null; room.left = 0; room.pins = [];
   room.log = [`بدأت جولة جديدة (${LV[room.lv].n}). يبدأ الفريق ${TN[first]}.`];
-  room.win = null; room.why = ""; room.hist = []; room.clues = []; room.phase = "play";
+  room.win = null; room.why = ""; room.clues = []; room.phase = "play";
   setTimer(room, FIRST_CLUE_MS);
 }
 
@@ -88,8 +88,8 @@ function viewFor(room, me) {
     key: room.key.map((k, i) => (room.rev[i] || over || (isLeader && room.phase !== "lobby") ? k : null)),
     art: room.art.map((a, i) => (room.rev[i] ? a : null)),
     deadline: room.deadline, now: Date.now(), firstMs: FIRST_CLUE_MS, turnMs: TURN_MS,
-    rev: room.rev, first: room.first, turn: room.turn, clue: room.clue, left: room.left, sel: room.sel,
-    clues: room.clues, log: room.log.slice(-40), win: room.win, why: room.why, canUndo: room.hist.length > 0,
+    rev: room.rev, first: room.first, turn: room.turn, clue: room.clue, left: room.left, pins: room.pins,
+    clues: room.clues, log: room.log.slice(-40), win: room.win, why: room.why,
     left_b: room.phase === "lobby" ? 0 : remaining(room, "b"), left_r: room.phase === "lobby" ? 0 : remaining(room, "r")
   };
 }
@@ -102,21 +102,16 @@ function broadcast(room) {
   }
 }
 
-function snapshot(room) {
-  room.hist.push(JSON.stringify({ clues: room.clues, rev: room.rev, turn: room.turn, clue: room.clue, left: room.left, log: room.log, win: room.win, why: room.why, phase: room.phase }));
-  if (room.hist.length > 60) room.hist.shift();
-}
 
 function endTurn(room, note) {
   if (note) room.log.push(note);
-  room.turn = other(room.turn); room.clue = null; room.left = 0; room.sel = null;
+  room.turn = other(room.turn); room.clue = null; room.left = 0; room.pins = [];
   setTimer(room, TURN_MS);
 }
 
 function reveal(room, i, by) {
   if (room.rev[i] || room.phase !== "play") return;
-  snapshot(room);
-  room.rev = room.rev.slice(); room.rev[i] = true; room.sel = null;
+  room.rev = room.rev.slice(); room.rev[i] = true; room.pins = room.pins.filter(x => x.i !== i);
   const k = room.key[i], w = room.words[i], me = room.turn;
   const cur = room.clues[room.clues.length - 1];
   if (cur && cur.team === me) cur.g.push({ w, k });
@@ -191,14 +186,11 @@ function handle(ws, msg) {
 
   if (t === "lobby") {
     if (room.phase === "play" && room.host !== p.id) return err(ws, "صاحب الغرفة بس يقدر يوقف الجولة.");
-    setTimer(room, 0); room.phase = "lobby"; room.words = []; room.key = []; room.rev = []; room.hist = []; room.win = null; room.clue = null; room.sel = null; room.clues = [];
+    setTimer(room, 0); room.phase = "lobby"; room.words = []; room.key = []; room.rev = []; room.win = null; room.clue = null; room.pins = []; room.clues = [];
     return broadcast(room);
   }
 
-  if (room.phase !== "play") {
-    if (t === "undo" && room.phase === "over" && room.hist.length) { /* يسمح بالتراجع عن الكشف الأخير */ }
-    else return;
-  }
+  if (room.phase !== "play") return;
   const myTurn = p.team === room.turn;
 
   if (t === "clue") {
@@ -207,7 +199,7 @@ function handle(ws, msg) {
     const w = clean(msg.w, 24), n = Math.max(0, Math.min(9, parseInt(msg.n, 10) || 0));
     if (!w) return err(ws, "اكتب كلمة الربط.");
     if (room.words.some((x, i) => !room.rev[i] && x === w)) return err(ws, "ما يصلح تعطي كلمة موجودة في اللوحة.");
-    room.clues.push({ team: room.turn, w, n, g: [] });
+    room.clues.push({ team: room.turn, by: p.name, w, n, g: [] });
     room.clue = { w, n }; room.left = n === 0 ? 25 : n + 1;
     setTimer(room, TURN_MS);
     room.log.push(`قائد ${TN[room.turn]} ${p.name}: «${w}» ${n}`);
@@ -219,25 +211,18 @@ function handle(ws, msg) {
     if (!(i >= 0 && i < 25) || room.rev[i]) return;
     if (!(myTurn && p.role === "op")) return err(ws, "مو دورك تخمّن.");
     if (!room.clue) return err(ws, "انتظر قائدكم يعطي الكلمة.");
-    if (room.sel && room.sel.i === i) reveal(room, i, p);
-    else room.sel = { i, by: p.id };
+    // أول ضغطة تحط دبوس، والضغطة الثانية على بطاقة فيها دبوس تكشفها
+    if (room.pins.some(x => x.i === i)) reveal(room, i, p);
+    else room.pins.push({ i, by: p.id });
     return broadcast(room);
   }
 
   if (t === "end") {
     if (!(myTurn && p.role === "op") || !room.clue) return;
-    snapshot(room);
     endTurn(room, `${p.name} أنهى دور الفريق ${TN[room.turn]}.`);
     return broadcast(room);
   }
 
-  if (t === "undo") {
-    const h = room.hist.pop(); if (!h) return;
-    Object.assign(room, JSON.parse(h)); room.sel = null;
-    setTimer(room, room.phase === "play" ? TURN_MS : 0);
-    room.log.push(`${p.name} تراجع عن آخر خطوة.`);
-    return broadcast(room);
-  }
 }
 
 function err(ws, text) { if (ws.readyState === 1) ws.send(JSON.stringify({ t: "error", text })); }

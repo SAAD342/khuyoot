@@ -55,7 +55,7 @@ label{font-weight:700;font-size:14px;color:var(--mut);display:block;margin-botto
 .t{position:relative;aspect-ratio:1.5;border-radius:clamp(8px,1.2vw,14px);background:var(--tile);border:1.5px solid var(--edge);box-shadow:0 3px 0 var(--edge);display:flex;align-items:flex-end;justify-content:center;padding:0 4px clamp(6px,1.2vw,12px);font-weight:800;font-size:clamp(12px,2.1vw,21px);line-height:1.15;text-align:center;overflow:hidden;transition:transform .15s}
 .t .w{position:relative;background:#f3f0ea;border-radius:6px;padding:2px 6px;width:100%;overflow-wrap:anywhere}
 .t .knot{position:absolute;top:8%;inset-inline-start:8%;width:30%;height:42%;opacity:.6}
-.t .by{position:absolute;top:6%;inset-inline-end:6%;font-size:clamp(10px,1.1vw,12px);font-weight:700;background:var(--ink);color:#fff;border-radius:6px;padding:1px 6px;max-width:60%;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;z-index:1}
+.t .by{position:absolute;top:5%;inset-inline-end:6%;font-size:clamp(10px,1.1vw,12px);font-weight:700;background:var(--ink);color:#fff;border-radius:6px;padding:1px 6px;max-width:60%;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;z-index:1}
 .t.sel{transform:translateY(-3px);box-shadow:0 0 0 3px var(--ink),0 5px 0 var(--edge)}
 .art{position:absolute;inset:0;width:100%;height:100%;display:block}
 .t.on{border-color:transparent;box-shadow:0 3px 0 rgba(0,0,0,.18)}
@@ -86,7 +86,14 @@ label{font-weight:700;font-size:14px;color:var(--mut);display:block;margin-botto
 .turn{border-radius:14px;padding:12px 14px;color:#fff;font-weight:800;font-size:19px}.turn.b{background:var(--blue)}.turn.r{background:var(--red)}
 .clue{display:grid;grid-template-columns:minmax(0,1fr) 84px;gap:8px;margin-top:10px}
 .cluebig{font-family:"Reem Kufi",sans-serif;font-size:30px;margin-top:8px;line-height:1.2}
-.log{font-size:14px;color:var(--mut);max-height:150px;overflow:auto;margin-top:10px}
+.log{max-height:170px;overflow:auto;margin-top:12px;border-top:1px solid var(--edge);padding-top:8px}
+.log h3{margin:0 0 4px;font-size:15px;color:var(--mut)}
+.cl{font-weight:700;font-size:15px;padding:2px 0}.cl.b{color:var(--blue)}.cl.r{color:var(--red)}
+.pin{position:absolute;top:3%;inset-inline-start:4%;width:clamp(16px,2.6vw,30px);height:auto;z-index:2;filter:drop-shadow(0 2px 2px rgba(0,0,0,.35));animation:pinIn .3s cubic-bezier(.3,1.6,.5,1)}
+.t.pinned{box-shadow:0 0 0 3px var(--pc),0 3px 0 var(--edge);transform:translateY(-2px)}
+.t.pinned .knot{display:none}
+.t.pinned.b{--pc:var(--blue)}.t.pinned.r{--pc:var(--red)}
+@keyframes pinIn{from{transform:translateY(-60%) scale(1.6);opacity:0}to{transform:none;opacity:1}}
 .role{font-size:15px;margin-top:10px;padding:8px 12px;border-radius:10px;background:var(--bg);border:1px solid var(--edge)}
 .hint{padding:8px 0;border-bottom:1px solid var(--edge)}
 .hint .hw{font-family:"Reem Kufi",sans-serif;font-size:19px}
@@ -249,32 +256,32 @@ function lobby(){
   ${spect.length?`<p class="small muted" style="margin:0">بدون فريق: ${spect.map(p=>esc(p.name)).join("، ")}</p>`:""}</div></div>`;
 }
 
-function hints(t){
-  const cs=(S.clues||[]).filter(c=>c.team==t),last=(S.clues||[])[S.clues.length-1];
-  return `<h3>هنتات ${TN[t]}</h3>${cs.length?cs.map((c,j)=>`<div class="hint ${c===last&&S.clue&&S.phase=="play"?"now":""}"><div><span class="small muted">الهنت ${j+1}</span> <span class="hw">${esc(c.w)}</span><span class="num">${c.n}</span></div>${c.g.length?`<div class="chips">${c.g.map(g=>`<span class="chip ${g.k}">${esc(g.w)}</span>`).join("")}</div>`:`<div class="small muted">ما خمّنوا شي للحين</div>`}</div>`).join(""):`<p class="small muted" style="margin:6px 0 0">ما فيه هنتات للحين.</p>`}`;
-}
 
+let ovAt=0,lastPhase=null;
 function game(){
+  if(S.phase=="over"&&lastPhase=="play"){ovAt=Date.now()+2700;setTimeout(()=>{if(S&&S.phase=="over")render()},2750)}
+  if(S.phase!="over")ovAt=0;
+  lastPhase=S.phase;
   const m=me(),over=S.phase=="over",myTurn=m.team==S.turn&&!over;
   const isL=m.role=="leader",canPick=myTurn&&m.role=="op"&&S.clue;
   const boardId=S.words.join("|");
   const fresh=i=>seen&&seen.id==boardId&&S.rev[i]&&!seen.rev[i];
-  const roster=t=>{const ps=S.players.filter(p=>p.team==t).sort((a,b)=>(a.role=="leader"?-1:1));return `<div class="card team ${t}"><h2>الفريق ${TN[t]}</h2>${ps.map(p=>`<div class="slot ${p.online?"":"off"}"><span><span class="tag">${p.role=="leader"?"القائد":"لاعب"}</span><span class="nm ${p.id==S.me?"you":""}">${esc(p.name)}</span></span></div>`).join("")}${!m.team&&!over&&S.players.filter(p=>p.team==t&&p.role=="op").length<4?`<div class="slot empty"><span class="nm">مكان فاضي</span>${seatBtn(t,"op","انضم")}</div>`:""}${hints(t)}</div>`};
+  const roster=t=>{const ps=S.players.filter(p=>p.team==t).sort((a,b)=>(a.role=="leader"?-1:1));return `<div class="card team ${t}"><h2>الفريق ${TN[t]}</h2>${ps.map(p=>`<div class="slot ${p.online?"":"off"}"><span><span class="tag">${p.role=="leader"?"القائد":"لاعب"}</span><span class="nm ${p.id==S.me?"you":""}">${esc(p.name)}</span></span></div>`).join("")}${!m.team&&!over&&S.players.filter(p=>p.team==t&&p.role=="op").length<4?`<div class="slot empty"><span class="nm">مكان فاضي</span>${seatBtn(t,"op","انضم")}</div>`:""}</div>`};
   let mid=`<div class="turn ${S.turn}">${over?"انتهت الجولة":"دور الفريق "+TN[S.turn]}${!over&&S.deadline?`<div class="clock" id="clk"><span>${S.clue?"وقت التخمين":"وقت القائد"}</span><b>-:--</b></div><div class="tbar"><i id="tbar"></i></div>`:""}</div>`;
   if(!over){
     if(S.clue)mid+=`<div class="cluebig">${esc(S.clue.w)} <span class="muted">${S.clue.n}</span></div><p class="small muted" style="margin:4px 0 0">${S.clue.n==0?"تخمين مفتوح":"باقي "+S.left+" "+(S.left==1?"تخمين":"تخمينات")}</p>`;
     else if(myTurn&&isL)mid+=`<form class="clue" id="cf"><input id="cw" placeholder="كلمة الربط" maxlength="24" required autocomplete="off"><select id="cn" aria-label="العدد">${[1,2,3,4,5,6,7,8,9,0].map(n=>`<option value="${n}">${n}</option>`).join("")}</select><button class="${S.turn}" style="grid-column:1/-1">اعتمد الكلمة</button></form>`;
     else mid+=`<p class="muted" style="margin:10px 0 0">ننتظر قائد ${TN[S.turn]} يعطي الكلمة…</p>`;
   }
-  const role=!m.team?"أنت متفرج.":isL?(myTurn&&!S.clue?"أنت القائد: اختر كلمة تربط بطاقات فريقك.":"أنت القائد: تشوف ألوان كل البطاقات. لا تلمّح بغير الكلمة."):canPick?"دورك: اضغط بطاقة لاختيارها، واضغطها مرة ثانية للكشف.":"أنت لاعب في الفريق "+TN[m.team]+".";
-  mid+=`<div class="role">${role}</div><div class="row" style="margin-top:10px">${canPick?`<button data-act="end" class="${S.turn}">إنهاء الدور</button>`:""}<button data-act="undo" ${S.canUndo?"":"disabled"}>تراجع</button>${S.host==S.me||over?`<button data-act="lobby">رجوع للغرفة</button>`:""}</div>
-  <div class="log">${S.log.slice().reverse().map(l=>`<div>${esc(l)}</div>`).join("")}</div>`;
+  const role=!m.team?"أنت متفرج.":isL?(myTurn&&!S.clue?"أنت القائد: اختر كلمة تربط بطاقات فريقك.":"أنت القائد: تشوف ألوان كل البطاقات. لا تلمّح بغير الكلمة."):canPick?"دورك: الضغطة الأولى تحط دبوس على البطاقة، واضغط مرة ثانية على البطاقة اللي فيها دبوس عشان تكشفها.":"أنت لاعب في الفريق "+TN[m.team]+".";
+  mid+=`<div class="role">${role}</div><div class="row" style="margin-top:10px">${canPick?`<button data-act="end" class="${S.turn}">إنهاء الدور</button>`:""}${S.host==S.me||over?`<button data-act="lobby">رجوع للغرفة</button>`:""}</div>
+  <div class="log"><h3>الهنتات</h3>${(S.clues||[]).length?S.clues.slice().reverse().map(c=>`<div class="cl ${c.team}">قائد ${TN[c.team]} ${esc(c.by||"")}: «${esc(c.w)}» ${c.n}</div>`).join(""):`<div class="small muted">ما فيه هنتات للحين.</div>`}</div>`;
   app.innerHTML=`<div class="bar"><div class="row"><h1>خيوط</h1><span class="code">${esc(S.code)}</span><span class="small muted">${esc(S.levels[S.lv].n)}</span></div>
   <div class="score"><div class="b">${S.left_b}<small>باقي للأزرق</small></div><div class="r">${S.left_r}<small>باقي للأحمر</small></div></div></div>
-  <div class="board ${over?"over":""}">${S.words.map((w,i)=>{const k=S.key[i],on=S.rev[i];const cls=on?"on "+k:k?"key "+k:"";const sel=S.sel&&S.sel.i==i;
-    return `<div class="t ${cls} ${sel?"sel":""} ${fresh(i)?"drop":""} ${canPick&&!on?"can":""}" ${canPick&&!on?`data-act="pick" data-i="${i}" role="button" tabindex="0"`:""}>${on?pic(S.art&&S.art[i],k):knot}${sel?`<span class="by">${esc(pname(S.sel.by))}</span>`:""}<span class="w">${esc(w)}</span></div>`}).join("")}</div>
+  <div class="board ${over?"over":""}">${S.words.map((w,i)=>{const k=S.key[i],on=S.rev[i];const cls=on?"on "+k:k?"key "+k:"";const pn=(S.pins||[]).find(x=>x.i==i);const sel=!on&&pn;
+    return `<div class="t ${cls} ${sel?"pinned "+S.turn:""} ${fresh(i)?"drop":""} ${canPick&&!on?"can":""}" ${canPick&&!on?`data-act="pick" data-i="${i}" role="button" tabindex="0"`:""}>${on?pic(S.art&&S.art[i],k):knot}${sel?`<svg class="pin" viewBox="0 0 24 32" aria-hidden="true"><path d="M12 31 L8 18 h8Z" fill="#555"/><circle cx="12" cy="10" r="9" fill="var(--${S.turn=="b"?"blue":"red"})" stroke="#fff" stroke-width="2"/><circle cx="9" cy="7" r="2.5" fill="#fff" opacity=".6"/></svg><span class="by">${esc(pname(pn.by))}</span>`:""}<span class="w">${esc(w)}</span></div>`}).join("")}</div>
   <div class="below">${roster("b")}<div class="card mid">${mid}</div>${roster("r")}</div>
-  ${over&&!window._hideov?`<div class="ov"><div class="card"><h2 style="color:var(--${S.win=="b"?"blue":"red"})">فاز الفريق ${TN[S.win]}</h2><p>${esc(S.why)}</p><div class="row" style="justify-content:center"><button class="pri" data-act="start">جولة جديدة</button><button data-act="hideov">شوف اللوحة</button></div></div></div>`:""}`;
+  ${over&&!window._hideov&&Date.now()>=ovAt?`<div class="ov"><div class="card"><h2 style="color:var(--${S.win=="b"?"blue":"red"})">فاز الفريق ${TN[S.win]}</h2><p>${esc(S.why)}</p><div class="row" style="justify-content:center"><button class="pri" data-act="start">جولة جديدة</button><button data-act="hideov">شوف اللوحة</button></div></div></div>`:""}`;
   seen={id:boardId,rev:S.rev.slice()};
   if(!over)window._hideov=false;
   const f=document.getElementById("cf");
@@ -293,8 +300,7 @@ app.addEventListener("click",async e=>{
   else if(a=="start"){window._hideov=false;send({t:"start"})}
   else if(a=="pick")send({t:"pick",i:+el.dataset.i});
   else if(a=="end")send({t:"end"});
-  else if(a=="undo")send({t:"undo"});
-  else if(a=="lobby")send({t:"lobby"});
+    else if(a=="lobby")send({t:"lobby"});
   else if(a=="hideov"){window._hideov=true;render()}
   else if(a=="copy"){const u=location.origin+location.pathname+"#"+S.code;try{await navigator.clipboard.writeText(u);toast("انتسخ الرابط.")}catch(err){toast(u)}}
   else if(a=="leave"){send({t:"seat"});wantRoom=null;S=null;ls.set("kh_room","");history.replaceState(null,"",location.pathname);location.reload()}

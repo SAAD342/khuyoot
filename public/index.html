@@ -246,12 +246,16 @@ function connect(){
   ws.onopen=()=>{net.hidden=true;if(pending){const p=pending;pending=null;return send(p)}if(wantRoom)send({t:"join",code:wantRoom,name:ls.get("kh_name")||"",pid})};
   ws.onmessage=e=>{const m=JSON.parse(e.data);
     if(m.t=="joined"){wantRoom=m.code;ls.set("kh_room",m.code);if(location.hash!="#"+m.code)history.replaceState(null,"","#"+m.code)}
-    else if(m.t=="state"){S=m;clockOff=m.now-Date.now();if(m.phase!="lobby")preload();render();tickClock()}
+    else if(m.t=="state"){S=m;if(m.phase!="lobby"&&m.words&&m.words.length)rememberBoard(m.words);clockOff=m.now-Date.now();if(m.phase!="lobby")preload();render();tickClock()}
     else if(m.t=="error"){toast(m.text);if(!S){wantRoom=null;render()}}};
   ws.onclose=()=>{if(wantRoom)net.hidden=false;setTimeout(connect,1500)};
 }
 let pending=null;
-const send=o=>{if(ws&&ws.readyState==1)ws.send(JSON.stringify(o));else if(o.t=="join"||o.t=="create"){pending=o;toast("جاري الاتصال بالسيرفر…")}else toast("ما فيه اتصال بالسيرفر حاليًا.")};
+// الكلمات اللي طلعت لك قبل، عشان السيرفر ما يكررها عليك
+const SEEN_KEY="kh_seen",SEEN_MAX=4000;
+const seenWords=()=>{try{return JSON.parse(ls.get(SEEN_KEY)||"[]")}catch(e){return[]}};
+function rememberBoard(words){const s=seenWords(),have=new Set(s);let add=false;for(const w of words)if(!have.has(w)){s.push(w);add=true}if(add)ls.set(SEEN_KEY,JSON.stringify(s.slice(-SEEN_MAX)))}
+const send=o=>{if(o.t=="join"||o.t=="create")o.seen=seenWords();if(ws&&ws.readyState==1)ws.send(JSON.stringify(o));else if(o.t=="join"||o.t=="create"){pending=o;toast("جاري الاتصال بالسيرفر…")}else toast("ما فيه اتصال بالسيرفر حاليًا.")};
 const me=()=>S&&S.players.find(p=>p.id==S.me);
 const pname=id=>{const p=S.players.find(x=>x.id==id);return p?p.name:""};
 

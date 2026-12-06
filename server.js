@@ -48,8 +48,20 @@ function makeRoom(lv) {
   return room;
 }
 
+const SEEN_MAX = 4000;
 function newBoard(room) {
-  const words = shuffle(LV[room.lv].w).slice(0, 25);
+  // نختار كلمات ما شافها أحد في الغرفة: لا في جولات هذي الغرفة ولا في ألعاب اللاعبين القديمة
+  const all = LV[room.lv].w, used = room.used || (room.used = new Set());
+  const seenBy = new Set();
+  for (const p of room.players.values()) for (const w of p.seen || []) seenBy.add(w);
+  let pool = all.filter(w => !used.has(w) && !seenBy.has(w));
+  if (pool.length < 25) pool = all.filter(w => !used.has(w));      // خلصت الجديدة على اللاعبين
+  let words = shuffle(pool).slice(0, 25);
+  if (words.length < 25) {                                          // خلصت القائمة كلها: نكمل الباقي ونبدأ دورة جديدة
+    used.clear();
+    words = words.concat(shuffle(all.filter(w => !words.includes(w))).slice(0, 25 - words.length));
+  }
+  for (const w of words) used.add(w);
   const first = crypto.randomInt(2) ? "b" : "r";
   room.words = words;
   room.key = shuffle([...Array(9).fill(first), ...Array(8).fill(other(first)), "k", ...Array(7).fill("n")]);
@@ -143,6 +155,8 @@ function handle(ws, msg) {
       room.players.set(pid, p);
       room.log.push(`${name} دخل الغرفة.`);
     } else p.name = name;
+    // الكلمات اللي شافها هذا اللاعب في ألعابه القديمة (محفوظة في جهازه)
+    if (Array.isArray(msg.seen)) p.seen = msg.seen.slice(-SEEN_MAX).filter(w => typeof w === "string" && w.length <= 40);
     if (!room.host || !room.players.has(room.host)) room.host = pid;
     leave(ws);
     ws.room = room; ws.player = p; p.sockets.add(ws);
@@ -263,7 +277,7 @@ function leave(ws) {
   broadcast(room);
 }
 
-const wss = new WebSocketServer({ server, path: "/ws", maxPayload: 4096 });
+const wss = new WebSocketServer({ server, path: "/ws", maxPayload: 256 * 1024 });
 wss.on("connection", ws => {
   ws.alive = true;
   ws.on("pong", () => (ws.alive = true));

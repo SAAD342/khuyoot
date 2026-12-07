@@ -8,25 +8,32 @@ const HARD = [require("./words/hard"), X1.HARD, X2.HARD, X3.HARD, X4.HARD, X5.HA
 
 // نفس الكلمة بهمزة أو بدونها تنحسب وحدة (أسد = اسد)
 const norm = w => w.replace(/[أإآ]/g, "ا").replace(/ة/g, "ه").replace(/ى/g, "ي");
+const DROP = require("./words/drop");
+const dropW = new Set(DROP.words.split(/\s+/).filter(Boolean).map(norm));
 const seen = new Set(), MAX_LEN = 14;
-const build = parts => {
+// info: لكل كلمة تصنيفها (c) ومستواها (t) عشان اللوحة تنبني من مجموعات مترابطة
+const info = new Map();
+const build = (parts, t) => {
   const out = [];
-  for (const groups of parts) for (const g of Object.values(groups)) {
+  for (const groups of parts) for (const [c, g] of Object.entries(groups)) {
+    if (DROP.cats.includes(c) || (t === "m" && DROP.medCats.includes(c))) continue;
+    const cat = c.replace(/_(أكثر|يومية|دارج)$/, "");
     for (let w of g.split(/\s+/)) {
       w = w.trim();
-      if (!w || /[\s_]/.test(w) || w.length > MAX_LEN || seen.has(norm(w))) continue;
-      seen.add(norm(w)); out.push(w);
+      if (!w || /[\s_]/.test(w) || w.length > MAX_LEN || seen.has(norm(w)) || dropW.has(norm(w))) continue;
+      seen.add(norm(w)); out.push(w); info.set(w, { c: t + ":" + cat, t });
     }
   }
   return out;
 };
-const e = build(EASY), m = build(MEDIUM), h = build(HARD);
+const e = build(EASY, "e"), m = build(MEDIUM, "m"), h = build(HARD, "h");
 
 const LV = {
   1: { n: "سهل", d: "أشياء يومية: أكل وحيوانات وأغراض", w: e },
-  2: { n: "متوسط", d: "السهل + دول ومدن ومشاهير وماركات", w: e.concat(m) },
+  2: { n: "متوسط", d: "السهل + شوية دول ومدن ومشاهير وماركات", w: e.concat(m) },
   3: { n: "صعب", d: "كل الكلمات + مشاعر وصفات ومعاني", w: e.concat(m, h) }
 };
-// عدد الكلمات (مخفي عن قائمة المستويات)
+// عدد الكلمات وبيانات التصنيف (مخفية عن قائمة المستويات)
 Object.defineProperty(LV, "counts", { value: { easy: e.length, medium: m.length, hard: h.length } });
+Object.defineProperty(LV, "info", { value: info });
 module.exports = LV;

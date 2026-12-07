@@ -49,6 +49,33 @@ function makeRoom(lv) {
 }
 
 const SEEN_MAX = 6000;
+// اللوحة تنبني من مجموعات صغيرة مترابطة (٢-٣ كلمات من نفس التصنيف) عشان يسهل الربط بينها،
+// ونحدد كم كلمة من المتوسط والصعب تدخل، والباقي كلمات يومية سهلة.
+const CAPS = { 1: { m: 0, h: 0 }, 2: { m: 7, h: 0 }, 3: { m: 6, h: 7 } };
+function pickBoard(pool, lv) {
+  const caps = { e: 25, ...CAPS[lv] }, used = { e: 0, m: 0, h: 0 }, groups = new Map();
+  for (const w of shuffle(pool)) {
+    const c = (LV.info.get(w) || { c: "?" }).c;
+    if (!groups.has(c)) groups.set(c, []);
+    groups.get(c).push(w);
+  }
+  // نمشي على الكلمات بترتيب عشوائي (فالتصنيف الكبير يطلع أكثر من الصغير)،
+  // وكل ما اخترنا كلمة نجيب معها ١-٢ من نفس تصنيفها
+  const out = [], taken = new Set();
+  for (const w of shuffle(pool)) {
+    if (out.length >= 25) break;
+    if (taken.has(w)) continue;
+    const { c, t } = LV.info.get(w) || { c: "?", t: "e" };
+    const g = groups.get(c).filter(x => !taken.has(x));
+    const k = Math.min(2 + crypto.randomInt(2), g.length, 25 - out.length, caps[t] - used[t]);
+    if (k <= 0) continue;
+    for (const x of [w, ...g.filter(x => x !== w)].slice(0, k)) { out.push(x); taken.add(x); }
+    used[t] += k;
+  }
+  for (const w of pool) if (out.length < 25 && !taken.has(w)) { out.push(w); taken.add(w); }
+  return shuffle(out);
+}
+
 function newBoard(room) {
   // نختار كلمات ما شافها أحد في الغرفة: لا في جولات هذي الغرفة ولا في ألعاب اللاعبين القديمة
   const all = LV[room.lv].w, used = room.used || (room.used = new Set());
@@ -56,7 +83,7 @@ function newBoard(room) {
   for (const p of room.players.values()) for (const w of p.seen || []) seenBy.add(w);
   let pool = all.filter(w => !used.has(w) && !seenBy.has(w));
   if (pool.length < 25) pool = all.filter(w => !used.has(w));      // خلصت الجديدة على اللاعبين
-  let words = shuffle(pool).slice(0, 25);
+  let words = pickBoard(pool, room.lv);
   if (words.length < 25) {                                          // خلصت القائمة كلها: نكمل الباقي ونبدأ دورة جديدة
     used.clear();
     words = words.concat(shuffle(all.filter(w => !words.includes(w))).slice(0, 25 - words.length));

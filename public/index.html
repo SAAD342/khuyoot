@@ -270,7 +270,7 @@ function render(){
 
 function home(){
   const code=hashCode();
-  app.innerHTML=`<div class="hero"><div><h1>خيوط</h1><div class="slogan">كل كلمة تخفي خيطًا.</div><p class="hook">كلمة واحدة، احتمالات كثيرة، وخيط لا يراه الجميع!</p><p>خيوط هي لعبة جماعية تجمع بين الذكاء وسرعة البديهة والتفكير الإبداعي. تنافس مع أصدقائك في اكتشاف الروابط الخفية بين أكثر من ٥٠٠٠ كلمة، واختبر مدى انسجامك مع فريقك.</p><p class="cta">اربط الكلمات، فكّ التلميحات، واحذر <b>الفارس الأسود</b>!</p></div>
+  app.innerHTML=`<div class="hero"><div><h1>خيوط</h1><div class="slogan">كل كلمة تخفي خيطًا.</div><p class="hook">كلمة واحدة، احتمالات كثيرة، وخيط لا يراه الجميع!</p><p>خيوط هي لعبة جماعية تجمع بين الذكاء وسرعة البديهة والتفكير الإبداعي. تنافس مع أصدقائك في اكتشاف الروابط الخفية بين أكثر من ٣٠٠٠ كلمة، واختبر مدى انسجامك مع فريقك.</p><p class="cta">اربط الكلمات، فكّ التلميحات، واحذر <b>الفارس الأسود</b>!</p></div>
   <div class="cards" aria-hidden="true">${["r1","b3","n2","k1"].map(n=>`<div>${pic(n)}</div>`).join("")}</div></div>
   <div class="card" style="margin-bottom:16px"><label for="nm">اسمك</label><input id="nm" maxlength="20" placeholder="مثال: سعد" value="${esc(ls.get("kh_name")||"")}"></div>
   <div class="two">
